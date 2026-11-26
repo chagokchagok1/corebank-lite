@@ -1,0 +1,31 @@
+server:
+  port: 8081   # channel-api(8080)와 분리 예정
+
+spring:
+  application:
+    name: core-api
+  datasource:
+    # 로컬 docker-compose 값. 운영 환경 값이 아님
+    url: jdbc:postgresql://localhost:5432/corebank
+    username: corebank
+    password: corebank
+    hikari:
+      maximum-pool-size: 10   # 실험 시 README 측정 환경에 기록
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

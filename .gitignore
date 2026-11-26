@@ -5,3 +5,6 @@ build/
 out/
 .DS_Store
 .env
+
+# Claude Code 작업 규칙(로컬 전용)
+CLAUDE.md
