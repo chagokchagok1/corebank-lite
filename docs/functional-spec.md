@@ -1,4 +1,4 @@
-# 기능 명세서 (초안 v0.1, 2026-11-26)
+# 기능 명세서 (v0.2, 2026-11-27)
 
 > 요구사항 정의서(`requirements.md` v0.2)의 F-01 ~ F-09를 API 단위로 구체화한 문서입니다.
 > **TBD 항목은 구현하면서 결정하고 이 문서에 기록합니다.** 테이블은 `erd.md`를 기준으로 합니다.
@@ -11,17 +11,19 @@
 | 앱 | core-api `:8081`(계정계), channel-api `:8080`(채널계, MVP 이후) |
 | 형식 | JSON, UTF-8. 금액은 원 단위 정수(long) |
 | 문서 | Swagger UI `/swagger-ui.html` |
-| 멱등키 | 헤더 `Idempotency-Key`(최대 64자). 이체는 필수, 입출금은 TBD(설계 D2) |
+| 멱등키 | 헤더 `Idempotency-Key`(최대 64자). 이체만 필수. 입출금은 멱등성 미적용(설계 D2, 한계로 기록) |
 | 추적 | 헤더 `X-Trace-Id`(channel-api가 생성하고 core-api로 전달, MVP 이후) |
-| 오류 응답 형식 | TBD. 예: `{ "code": "INSUFFICIENT_BALANCE", "message": "..." }` |
+| 오류 응답 형식 | `{ "code": "INSUFFICIENT_BALANCE", "message": "..." }`. 코드는 `ErrorCode` enum, 변환은 `GlobalExceptionHandler`(core-api `common.error`) |
 
 ### 공통 오류 코드 (초안)
 | HTTP | code | 상황 |
 |---|---|---|
-| 400 | INVALID_REQUEST | 필수값 누락, 금액 ≤ 0, 형식 오류 |
+| 400 | INVALID_REQUEST | 필수값 누락, 금액 ≤ 0, 형식 오류, `Idempotency-Key` 헤더 누락 |
+| 404 | NOT_FOUND | 없는 URL |
+| 405 | METHOD_NOT_ALLOWED | 지원하지 않는 HTTP 메서드 |
+| 500 | INTERNAL_ERROR | 예상하지 못한 오류(상세는 서버 로그에만) |
 | 404 | CUSTOMER_NOT_FOUND / ACCOUNT_NOT_FOUND / TRANSFER_NOT_FOUND | 대상 없음 |
 | 409 | IDEMPOTENCY_KEY_CONFLICT | 같은 멱등키 + 다른 요청 본문 |
-| 409 | TRANSFER_IN_PROGRESS | 같은 멱등키 요청이 처리 중(TBD: 열린 질문 1) |
 | 409 | OPTIMISTIC_LOCK_FAILED | 낙관적 락 재시도 초과(실험 ①) |
 | 422 | INSUFFICIENT_BALANCE | 잔액 부족 |
 | 422 | SAME_ACCOUNT | 출금 계좌 = 입금 계좌 |
@@ -53,7 +55,7 @@
 - **요청:** `POST /accounts` `{ "customerId": 1 }`
 - **처리:**
   1. 고객 존재 확인
-  2. 계좌번호 생성(형식 TBD: 설계 D7)
+  2. 계좌번호 생성: `nextval('account_no_seq')` → `110-NNN-NNNNNN`(설계 D7)
   3. `account`에 INSERT(잔액 0, ACTIVE)
 - **응답:** `201` `{ "accountId": 10, "accountNo": "...", "balance": 0, "status": "ACTIVE" }`
 - **조회:** `GET /accounts/{accountId}` → 위와 같은 형식
@@ -63,8 +65,8 @@
 - **요청:** `POST /accounts/{accountId}/deposits` `{ "amount": 10000 }`
 - **처리(한 트랜잭션):**
   1. 계좌 조회, ACTIVE 확인
-  2. 고객 계좌 잔액 +amount, 시스템 계좌 잔액 −amount(설계 D1)
-  3. 원장 2건: 고객 CREDIT / 시스템 DEBIT, 같은 `tx_id`
+  2. 고객 계좌 잔액 +amount, 시스템 계좌 잔액 −amount(단일 시스템 계좌, 설계 D1)
+  3. 원장 2건: 고객 CREDIT / 시스템 DEBIT, 같은 `tx_id`, 각 `balance_after`(설계 D4)
 - **응답:** `200` `{ "accountId": 10, "balance": 1010000, "txId": "..." }`
 - **예외:** 400(금액 ≤ 0), 404, 422 ACCOUNT_CLOSED
 
@@ -73,7 +75,7 @@
 - **처리(한 트랜잭션):**
   1. 계좌 조회, ACTIVE 확인, 잔액 ≥ amount 확인
   2. 고객 계좌 잔액 −amount, 시스템 계좌 잔액 +amount
-  3. 원장 2건: 고객 DEBIT / 시스템 CREDIT
+  3. 원장 2건: 고객 DEBIT / 시스템 CREDIT, 각 `balance_after`
 - **응답:** F-03과 같은 형식
 - **예외:** 400, 404, 422 INSUFFICIENT_BALANCE / ACCOUNT_CLOSED
 - **주의:** 잔액 확인과 차감 사이의 경쟁 조건이 실험 ①의 대상입니다.
@@ -88,12 +90,13 @@
      - 처음 보는 키 → 진행
      - 같은 키 + 같은 본문, COMPLETED/FAILED → 기존 결과 그대로 반환
      - 같은 키 + 다른 본문(`request_hash` 불일치) → 409 IDEMPOTENCY_KEY_CONFLICT
-     - 같은 키, IN_PROGRESS → TBD(열린 질문 1)
+     - 같은 키가 동시에 처리 중 → 앞 요청이 커밋될 때까지 대기한 뒤 위 규칙대로 응답(설계 D3, 열린 질문 1 결정)
   2. 검증: 같은 계좌 아님, 두 계좌 ACTIVE, 출금 계좌 잔액 ≥ amount
   3. 출금 계좌 −amount, 입금 계좌 +amount(락 방식은 실험 ① 비교 대상, 계좌 ID 순으로 락)
-  4. 원장 2건: 출금 DEBIT / 입금 CREDIT, `transfer_id` 연결
+  4. 원장 2건: 출금 DEBIT / 입금 CREDIT, `transfer_id` 연결, 각 `balance_after`
   5. `transfer.status` = COMPLETED, `completed_at` 기록
-  - IN_PROGRESS 기록·커밋 시점은 TBD(설계 D3)
+  - 1~5는 한 트랜잭션(설계 D3). 업무 실패(잔액 부족·해지)는 `FAILED` + `fail_reason`으로 커밋하고, 같은 키 재요청에는 같은 실패를 반환
+  - 구현 참고: `erd.md` 5절 "D3 구현 시 참고"
 - **응답:** `201`(첫 처리) / `200`(재전송) `{ "transferId": 1, "idempotencyKey": "...", "status": "COMPLETED" }`
 - **예외:** 400(키 누락 등), 404, 409, 422 INSUFFICIENT_BALANCE / SAME_ACCOUNT / ACCOUNT_CLOSED
 - **금융 SI 대응:** 멱등키 = 거래고유번호
@@ -103,16 +106,17 @@
 - **처리:** `ledger_entry`에서 해당 계좌 분개를 최신순으로 조회
 - **응답:** `200`
   ```json
-  { "items": [ { "txId": "...", "txType": "TRANSFER", "entryType": "DEBIT", "amount": 50000, "createdAt": "..." } ],
+  { "items": [ { "txId": "...", "txType": "TRANSFER", "entryType": "DEBIT", "amount": 50000, "balanceAfter": 950000, "txDate": "2026-11-27", "createdAt": "..." } ],
     "nextCursor": "..." }
   ```
-- **TBD:** 정렬 기준과 커서 키(열린 질문 3), 거래 후 잔액 포함 여부(설계 D4)
+- 기간 필터는 `tx_date` 기준. 거래 후 잔액(`balanceAfter`) 포함(설계 D4)
+- **TBD:** 정렬 기준과 커서 키(열린 질문 3)
 - **실험 ④:** OFFSET 방식 대비 커서 방식, 인덱스 유무 비교
 
 ### F-07 일 대사·정산 (배치)
 - **실행:** Spring Batch `settlementJob`, 파라미터 `settleDate`(수동 실행 API 여부는 TBD)
 - **처리:**
-  1. 해당 일자 원장을 `tx_id` 단위로 묶어 차변 합과 대변 합 비교(chunk 단위)
+  1. 해당 거래일자(`tx_date`) 원장을 `tx_id` 단위로 묶어 차변 합과 대변 합 비교(chunk 단위)
   2. 불일치 거래 수 집계
   3. `settlement`에 결과 저장(일자별 1건)
 - **재시작:** 중단 지점부터 재개, 같은 일자 결과 중복 없음
@@ -136,13 +140,11 @@
 - **금융 SI 대응:** 원거래 조회
 
 ## 3. TBD 목록
+
+설계 D1~D7로 결정된 항목(입출금 멱등성, 같은 키 처리 중 응답, 거래 후 잔액, 계좌번호 형식)은 목록에서 제외했습니다.
 | 항목 | 관련 |
 |---|---|
-| 오류 응답 공통 형식 | 공통 |
-| 입출금에도 멱등키를 적용할지 | 설계 D2 |
-| 같은 키 처리 중 응답(대기 / 409 / 기존 결과) | 열린 질문 1, 설계 D3 |
 | 낙관적 락 재시도 횟수·간격 | 열린 질문 2 |
-| 거래내역 정렬·커서 키, 거래 후 잔액 포함 여부 | 열린 질문 3, 설계 D4 |
-| 계좌번호 형식 | 설계 D7 |
+| 거래내역 정렬·커서 키 | 열린 질문 3 |
 | 정산 수동 실행 API 여부 | F-07 |
 | 채널 재시도 횟수, 결과 불명 시 응답 | F-08 |

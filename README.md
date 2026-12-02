@@ -26,7 +26,9 @@
 
 ```bash
 docker compose up -d          # PostgreSQL 16 (db/schema.sql 자동 적용, 볼륨 최초 생성 시에만)
-docker compose down -v        # 스키마 변경 후 재적용할 때
+scripts/reset.sh              # 데이터 초기화 → seed → 불변식 검사
+scripts/reset.sh --schema     # 스키마 변경 후: 볼륨 재생성 → seed → 불변식 검사
+scripts/check.sh              # 불변식 검사만 (모든 실험 직후)
 cd core-api && ./gradlew bootRun   # core-api :8081, Swagger: /swagger-ui.html
 ```
 
@@ -34,7 +36,9 @@ cd core-api && ./gradlew bootRun   # core-api :8081, Swagger: /swagger-ui.html
 
 - `docs/requirements.md` 요구사항 정의서 · `docs/plan.md` 실험·일정 계획
 - `docs/erd.md` ERD·테이블 정의서 · `docs/functional-spec.md` 기능 명세서(API 단위)
-- `db/schema.sql` 테이블 정의 · `db/invariants.sql` 정합성 검증 SQL(모든 실험 직후 실행)
+- `db/schema.sql` 테이블 정의 · `db/invariants.sql` 정합성 검증 SQL(I1~I7, 모든 실험 직후 실행)
+- `scripts/` seed·reset·check 스크립트
+- `docs/roadmap.md` 단계별 로드맵
 - 실험 시나리오 명세는 별도 문서(실험 시나리오 명세서) 참고
 
 ## 측정 환경 (실험 시 기록)
