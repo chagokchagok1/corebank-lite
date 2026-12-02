@@ -16,6 +16,12 @@ mybatis:
   mapper-locations: classpath:mapper/**/*.xml
   configuration:
     map-underscore-to-camel-case: true
+    jdbc-type-for-null: 'NULL'   # null 파라미터 바인딩 시 PG 타입 오류 방지
+
+logging:
+  level:
+    # Mapper 인터페이스 패키지 DEBUG → 실행 SQL·파라미터·결과 건수 출력(학습·디버깅용, 부하 실험 때는 끈다)
+    com.corebank.core: debug
 
 management:
   endpoints:
