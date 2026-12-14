@@ -12,7 +12,8 @@ public enum SuccessCode {
     OK(HttpStatus.OK, "정상 처리되었습니다."),
 
     // 201
-    CUSTOMER_CREATED(HttpStatus.CREATED, "고객이 등록되었습니다.");
+    CUSTOMER_CREATED(HttpStatus.CREATED, "고객이 등록되었습니다."),
+    ACCOUNT_OPENED(HttpStatus.CREATED, "계좌가 개설되었습니다.");
 
     private final HttpStatus status;
     private final String message;
