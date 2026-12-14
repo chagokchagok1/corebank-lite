@@ -15,19 +15,21 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import com.corebank.core.common.response.ApiResponse;
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e) {
+    public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
         return toResponse(e.getErrorCode(), e.getMessage());
     }
 
     /** @Valid 요청 본문 검증 실패 */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException e) {
+    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .map(f -> f.getField() + ": " + f.getDefaultMessage())
                 .collect(Collectors.joining(", "));
@@ -41,28 +43,28 @@ public class GlobalExceptionHandler {
             MissingRequestHeaderException.class,
             MethodArgumentTypeMismatchException.class
     })
-    public ResponseEntity<ErrorResponse> handleBadRequest(Exception e) {
+    public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception e) {
         return toResponse(ErrorCode.INVALID_REQUEST, e.getMessage());
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(NoResourceFoundException e) {
+    public ResponseEntity<ApiResponse<Void>> handleNotFound(NoResourceFoundException e) {
         return toResponse(ErrorCode.NOT_FOUND, ErrorCode.NOT_FOUND.defaultMessage());
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ErrorResponse> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
+    public ResponseEntity<ApiResponse<Void>> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
         return toResponse(ErrorCode.METHOD_NOT_ALLOWED, e.getMessage());
     }
 
     /** 예상하지 못한 오류. 내부 메시지는 응답에 노출하지 않고 로그로만 남긴다. */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnexpected(Exception e) {
+    public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
         log.error("unexpected error", e);
         return toResponse(ErrorCode.INTERNAL_ERROR, ErrorCode.INTERNAL_ERROR.defaultMessage());
     }
 
-    private ResponseEntity<ErrorResponse> toResponse(ErrorCode code, String message) {
-        return ResponseEntity.status(code.status()).body(ErrorResponse.of(code, message));
+    private ResponseEntity<ApiResponse<Void>> toResponse(ErrorCode code, String message) {
+        return ApiResponse.fail(code, message);
     }
 }

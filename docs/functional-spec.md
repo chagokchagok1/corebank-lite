@@ -13,7 +13,14 @@
 | 문서 | Swagger UI `/swagger-ui.html` |
 | 멱등키 | 헤더 `Idempotency-Key`(최대 64자). 이체만 필수. 입출금은 멱등성 미적용(설계 D2, 한계로 기록) |
 | 추적 | 헤더 `X-Trace-Id`(channel-api가 생성하고 core-api로 전달, MVP 이후) |
-| 오류 응답 형식 | `{ "code": "INSUFFICIENT_BALANCE", "message": "..." }`. 코드는 `ErrorCode` enum, 변환은 `GlobalExceptionHandler`(core-api `common.error`) |
+| 응답 형식 | 모든 응답을 `ApiResponse`(core-api `common.response`)로 감싼다. 성공 `{ "success": true, "code": "CUSTOMER_CREATED", "message": "...", "data": {...} }`, 실패 `{ "success": false, "code": "INSUFFICIENT_BALANCE", "message": "...", "data": null }`. **HTTP 상태코드와 `code`는 같은 enum에서 나온다**(성공 `SuccessCode`, 실패 `ErrorCode`). 아래 기능 상세의 응답 예시는 `data` 부분이다 |
+| 오류 코드 | `ErrorCode` enum, 예외 → 실패 응답 변환은 `GlobalExceptionHandler`(core-api `common.error`) |
+
+### 성공 코드
+| HTTP | code | 상황 |
+|---|---|---|
+| 200 | OK | 일반 조회·처리 성공 |
+| 201 | CUSTOMER_CREATED | 고객 등록(F-01) |
 
 ### 공통 오류 코드 (초안)
 | HTTP | code | 상황 |
