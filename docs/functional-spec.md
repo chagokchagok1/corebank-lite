@@ -20,6 +20,8 @@
 | HTTP | code | 상황 |
 |---|---|---|
 | 200 | OK | 일반 조회·처리 성공 |
+| 200 | DEPOSIT_COMPLETED | 입금(F-03) |
+| 200 | WITHDRAW_COMPLETED | 출금(F-04) |
 | 201 | CUSTOMER_CREATED | 고객 등록(F-01) |
 | 201 | ACCOUNT_OPENED | 계좌 개설(F-02) |
 

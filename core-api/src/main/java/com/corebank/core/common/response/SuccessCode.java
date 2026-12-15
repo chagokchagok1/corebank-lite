@@ -10,6 +10,8 @@ public enum SuccessCode {
 
     // 200
     OK(HttpStatus.OK, "정상 처리되었습니다."),
+    DEPOSIT_COMPLETED(HttpStatus.OK, "입금되었습니다."),
+    WITHDRAW_COMPLETED(HttpStatus.OK, "출금되었습니다."),
 
     // 201
     CUSTOMER_CREATED(HttpStatus.CREATED, "고객이 등록되었습니다."),
