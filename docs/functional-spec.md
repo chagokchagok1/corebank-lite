@@ -22,8 +22,10 @@
 | 200 | OK | 일반 조회·처리 성공 |
 | 200 | DEPOSIT_COMPLETED | 입금(F-03) |
 | 200 | WITHDRAW_COMPLETED | 출금(F-04) |
+| 200 | TRANSFER_REPLAYED | 같은 멱등키 재전송, 기존 결과 반환(F-05) |
 | 201 | CUSTOMER_CREATED | 고객 등록(F-01) |
 | 201 | ACCOUNT_OPENED | 계좌 개설(F-02) |
+| 201 | TRANSFER_COMPLETED | 이체 첫 처리 완료(F-05) |
 
 ### 공통 오류 코드 (초안)
 | HTTP | code | 상황 |

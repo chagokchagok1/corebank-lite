@@ -12,10 +12,12 @@ public enum SuccessCode {
     OK(HttpStatus.OK, "정상 처리되었습니다."),
     DEPOSIT_COMPLETED(HttpStatus.OK, "입금되었습니다."),
     WITHDRAW_COMPLETED(HttpStatus.OK, "출금되었습니다."),
+    TRANSFER_REPLAYED(HttpStatus.OK, "이미 처리된 이체입니다. 기존 결과를 반환합니다."),
 
     // 201
     CUSTOMER_CREATED(HttpStatus.CREATED, "고객이 등록되었습니다."),
-    ACCOUNT_OPENED(HttpStatus.CREATED, "계좌가 개설되었습니다.");
+    ACCOUNT_OPENED(HttpStatus.CREATED, "계좌가 개설되었습니다."),
+    TRANSFER_COMPLETED(HttpStatus.CREATED, "이체가 완료되었습니다.");
 
     private final HttpStatus status;
     private final String message;
