@@ -17,6 +17,9 @@ mybatis:
   configuration:
     map-underscore-to-camel-case: true
     jdbc-type-for-null: 'NULL'   # null 파라미터 바인딩 시 PG 타입 오류 방지
+    # 1차 캐시를 SQL 문 단위로 제한. 기본값(SESSION)이면 같은 트랜잭션 안에서 같은 조회가
+    # DB 대신 캐시된 "같은 객체"를 돌려줘서, 다른 경로의 변경이나 동시 갱신을 못 보게 된다(실험 ① 왜곡).
+    local-cache-scope: statement
 
 logging:
   level:

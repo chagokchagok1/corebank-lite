@@ -27,6 +27,20 @@ public class Account {
         return account;
     }
 
+    /** 잔액 증가(입금 계좌 쪽). 검증은 서비스에서 먼저 한다. */
+    public void credit(long amount) {
+        this.balance += amount;
+    }
+
+    /** 잔액 감소(출금 계좌 쪽). 시스템 계좌는 음수가 될 수 있으므로 여기서 막지 않는다. */
+    public void debit(long amount) {
+        this.balance -= amount;
+    }
+
+    public boolean isActive() {
+        return "ACTIVE".equals(status);
+    }
+
     public Long getId() {
         return id;
     }

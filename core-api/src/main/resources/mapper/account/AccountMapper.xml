@@ -29,4 +29,16 @@
           AND NOT is_system
     </select>
 
+    <select id="findSystemAccount" resultMap="accountMap">
+        SELECT id, customer_id, account_no, is_system, balance, version, status, created_at
+        FROM account
+        WHERE is_system
+    </select>
+
+    <update id="updateBalance">
+        UPDATE account
+        SET balance = #{balance}
+        WHERE id = #{id}
+    </update>
+
 </mapper>
