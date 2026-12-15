@@ -31,6 +31,14 @@ public class LedgerEntry {
         return entry;
     }
 
+    /** 이체 분개. transfer_id 로 이체 1건과 연결된다(불변식 I5). */
+    public static LedgerEntry ofTransfer(String txId, long accountId, EntryType entryType,
+                                         long amount, long balanceAfter, long transferId) {
+        LedgerEntry entry = of(txId, accountId, entryType, amount, balanceAfter, TxType.TRANSFER);
+        entry.transferId = transferId;
+        return entry;
+    }
+
     public Long getId() {
         return id;
     }
