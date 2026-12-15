@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.corebank.core.ledger.LedgerMapper">
+
+    <!-- enum 은 이름(DEBIT, DEPOSIT 등) 문자열로 저장된다(MyBatis 기본 EnumTypeHandler). -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO ledger_entry (tx_id, account_id, entry_type, amount, balance_after, tx_type, transfer_id)
+        VALUES (#{txId}, #{accountId}, #{entryType}, #{amount}, #{balanceAfter}, #{txType}, #{transferId})
+    </insert>
+
+</mapper>
