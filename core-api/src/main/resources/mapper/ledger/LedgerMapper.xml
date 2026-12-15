@@ -8,4 +8,15 @@
         VALUES (#{txId}, #{accountId}, #{entryType}, #{amount}, #{balanceAfter}, #{txType}, #{transferId})
     </insert>
 
+    <select id="findByAccount" resultType="com.corebank.core.ledger.LedgerEntry">
+        SELECT id, tx_id, account_id, entry_type, amount, balance_after, tx_type, transfer_id, tx_date, created_at
+        FROM ledger_entry
+        WHERE account_id = #{accountId}
+        <if test="from != null">AND tx_date &gt;= #{from}</if>
+        <if test="to != null">AND tx_date &lt;= #{to}</if>
+        <if test="cursor != null">AND id &lt; #{cursor}</if>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
 </mapper>

@@ -1,5 +1,8 @@
 package com.corebank.core.ledger;
 
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+
 /**
  * ledger_entry 한 행(분개). 한 거래(txId)의 DEBIT 합 = CREDIT 합 이어야 한다(불변식 I3).
  * tx_date·created_at 은 DB 기본값을 쓴다.
@@ -14,6 +17,8 @@ public class LedgerEntry {
     private long balanceAfter;
     private TxType txType;
     private Long transferId;
+    private LocalDate txDate;
+    private OffsetDateTime createdAt;
 
     private LedgerEntry() {
     }
@@ -69,5 +74,13 @@ public class LedgerEntry {
 
     public Long getTransferId() {
         return transferId;
+    }
+
+    public LocalDate getTxDate() {
+        return txDate;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
     }
 }
