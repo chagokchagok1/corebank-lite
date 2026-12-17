@@ -31,7 +31,7 @@ else
   wait_db
   echo "==> 데이터 초기화"
   "${PSQL[@]}" <<'SQL'
-TRUNCATE settlement, ledger_entry, transfer, account_initial, account, customer RESTART IDENTITY CASCADE;
+TRUNCATE recon_mismatch, recon_external_staging, settlement, ledger_entry, transfer, account_initial, account, customer RESTART IDENTITY CASCADE;
 ALTER SEQUENCE account_no_seq RESTART WITH 1;
 SQL
 fi

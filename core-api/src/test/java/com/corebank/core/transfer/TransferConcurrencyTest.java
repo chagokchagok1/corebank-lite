@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import com.corebank.core.account.AccountService;
 import com.corebank.core.common.error.BusinessException;
@@ -90,6 +91,9 @@ class TransferConcurrencyTest {
                         fail(e.getErrorCode().name());
                     } catch (PessimisticLockingFailureException e) {
                         fail("LOCK_CONFLICT");
+                    } catch (CannotCreateTransactionException e) {
+                        // 데드락 감지(1초)를 기다리는 동안 커넥션 풀(10)이 고갈되어 30초 안에 커넥션을 못 받은 요청
+                        fail("POOL_TIMEOUT");
                     }
                     return null;
                 }));
@@ -168,7 +172,8 @@ class TransferConcurrencyTest {
             runConcurrently(2);
 
             assertThat(failures("LOCK_CONFLICT")).isPositive();
-            assertThat(completed.get() + failures("LOCK_CONFLICT")).isEqualTo(THREADS);
+            // 데드락 대기로 풀이 고갈되면 커넥션 획득 타임아웃도 난다(k6 실험에서도 관측). 어느 쪽이든 롤백이다.
+            assertThat(completed.get() + failures("LOCK_CONFLICT") + failures("POOL_TIMEOUT")).isEqualTo(THREADS);
             assertConsistent();
         }
     }

@@ -106,3 +106,37 @@ CREATE TABLE account_initial (
     account_id       BIGINT  PRIMARY KEY REFERENCES account(id),
     initial_balance  BIGINT  NOT NULL
 );
+
+-- 대사 불일치 결과 (실험 ③). 배치가 찾은 불일치 1건 = 1행.
+--   source LEDGER   : 원장 내부 대사(거래별 차변 합 = 대변 합, 분개 2건). tx_ref = ledger_entry.tx_id
+--   source EXTERNAL : 대외 파일 대사(가상 대외기관 결과 파일 vs transfer). tx_ref = 거래고유번호(idempotency_key)
+-- UNIQUE 를 일부러 두지 않는다: "재시작 시 결과 중복 없음"을 DB 제약이 아니라 배치 재시작(체크포인트)으로
+-- 지키는지 측정하기 위해서다. 중복 여부는 (settle_date, source, mismatch_type, tx_ref) 로 센다.
+CREATE TABLE recon_mismatch (
+    id               BIGSERIAL    PRIMARY KEY,
+    settle_date      DATE         NOT NULL,
+    source           VARCHAR(10)  NOT NULL,
+    mismatch_type    VARCHAR(30)  NOT NULL,
+    tx_ref           VARCHAR(64)  NOT NULL,
+    internal_amount  BIGINT,
+    external_amount  BIGINT,
+    detail           VARCHAR(200),
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT ck_recon_source CHECK (source IN ('LEDGER', 'EXTERNAL')),
+    CONSTRAINT ck_recon_type   CHECK (mismatch_type IN (
+        'UNBALANCED', 'MISSING_ENTRY',                                     -- LEDGER
+        'MISSING_IN_EXTERNAL', 'MISSING_IN_INTERNAL', 'AMOUNT_MISMATCH', 'DUPLICATE_IN_EXTERNAL'))  -- EXTERNAL
+);
+CREATE INDEX ix_recon_mismatch_date ON recon_mismatch (settle_date, source);
+
+-- 대외 파일 적재(실험 ③). 파일 한 줄 = 1행. line_no 로 재적재 중복을 확인한다.
+CREATE TABLE recon_external_staging (
+    id            BIGSERIAL    PRIMARY KEY,
+    settle_date   DATE         NOT NULL,
+    line_no       BIGINT       NOT NULL,
+    tx_ref        VARCHAR(64)  NOT NULL,
+    amount        BIGINT       NOT NULL,
+    result_code   VARCHAR(10)  NOT NULL,
+    processed_at  TIMESTAMPTZ
+);
+CREATE INDEX ix_recon_external_ref ON recon_external_staging (settle_date, tx_ref);

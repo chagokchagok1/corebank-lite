@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.corebank.core.batch.ReconMapper">
+
+    <delete id="deleteMismatches">
+        DELETE FROM recon_mismatch WHERE settle_date = #{settleDate}
+    </delete>
+
+    <delete id="deleteExternalStaging">
+        DELETE FROM recon_external_staging WHERE settle_date = #{settleDate}
+    </delete>
+
+    <delete id="deleteExternalMismatches">
+        DELETE FROM recon_mismatch WHERE settle_date = #{settleDate} AND source = 'EXTERNAL'
+    </delete>
+
+    <!--
+        대외 파일 대사. 당일(한국 시간) 완료 이체 vs 적재된 파일을 거래고유번호(tx_ref = idempotency_key)로 맞춘다.
+          DUPLICATE_IN_EXTERNAL : 파일에 같은 거래가 2번 이상
+          MISSING_IN_EXTERNAL   : 우리는 완료했는데 파일에 없음(대외기관 미처리 의심)
+          MISSING_IN_INTERNAL   : 파일에는 있는데 우리 완료 이체에 없음
+          AMOUNT_MISMATCH       : 양쪽 금액이 다름
+    -->
+    <insert id="insertExternalMismatches">
+        WITH internal AS (
+            SELECT idempotency_key AS tx_ref, amount
+            FROM transfer
+            WHERE status = 'COMPLETED'
+              AND completed_at &gt;= (#{settleDate}::date)::timestamp AT TIME ZONE 'Asia/Seoul'
+              AND completed_at &lt;  (#{settleDate}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul'
+        ),
+        external AS (
+            SELECT tx_ref, MIN(amount) AS amount, MAX(amount) AS max_amount, COUNT(*) AS cnt
+            FROM recon_external_staging
+            WHERE settle_date = #{settleDate}
+            GROUP BY tx_ref
+        )
+        INSERT INTO recon_mismatch (settle_date, source, mismatch_type, tx_ref, internal_amount, external_amount, detail)
+        SELECT #{settleDate}, 'EXTERNAL', 'DUPLICATE_IN_EXTERNAL', e.tx_ref, NULL, e.amount, '파일 ' || e.cnt || '건'
+        FROM external e
+        WHERE e.cnt &gt; 1
+        UNION ALL
+        SELECT #{settleDate}, 'EXTERNAL', 'MISSING_IN_EXTERNAL', i.tx_ref, i.amount, NULL, NULL
+        FROM internal i
+        WHERE NOT EXISTS (SELECT 1 FROM external e WHERE e.tx_ref = i.tx_ref)
+        UNION ALL
+        SELECT #{settleDate}, 'EXTERNAL', 'MISSING_IN_INTERNAL', e.tx_ref, NULL, e.amount, NULL
+        FROM external e
+        WHERE NOT EXISTS (SELECT 1 FROM internal i WHERE i.tx_ref = e.tx_ref)
+        UNION ALL
+        SELECT #{settleDate}, 'EXTERNAL', 'AMOUNT_MISMATCH', i.tx_ref, i.amount, e.amount, NULL
+        FROM internal i
+        JOIN external e ON e.tx_ref = i.tx_ref
+        WHERE i.amount &lt;&gt; e.amount OR e.max_amount &lt;&gt; e.amount
+    </insert>
+
+    <insert id="upsertSettlement">
+        INSERT INTO settlement (settle_date, total_tx_count, debit_sum, credit_sum, mismatch_count, status)
+        SELECT #{settleDate},
+               COUNT(DISTINCT tx_id),
+               COALESCE(SUM(CASE WHEN entry_type = 'DEBIT'  THEN amount END), 0),
+               COALESCE(SUM(CASE WHEN entry_type = 'CREDIT' THEN amount END), 0),
+               (SELECT COUNT(*) FROM recon_mismatch WHERE settle_date = #{settleDate}),
+               'COMPLETED'
+        FROM ledger_entry
+        WHERE tx_date = #{settleDate}
+        ON CONFLICT (settle_date) DO UPDATE
+        SET total_tx_count = EXCLUDED.total_tx_count,
+            debit_sum      = EXCLUDED.debit_sum,
+            credit_sum     = EXCLUDED.credit_sum,
+            mismatch_count = EXCLUDED.mismatch_count,
+            status         = EXCLUDED.status,
+            created_at     = now()
+    </insert>
+
+</mapper>
