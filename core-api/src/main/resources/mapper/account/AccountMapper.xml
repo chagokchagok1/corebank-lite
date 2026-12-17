@@ -35,10 +35,33 @@
         WHERE is_system
     </select>
 
+    <!-- 실험 ① 비관적 락: 행 잠금을 잡고 최신 잔액을 다시 읽는다. 커밋·롤백까지 다른 잠금·UPDATE 는 대기한다.
+         FOR UPDATE 가 아니라 FOR NO KEY UPDATE 인 이유: transfer·ledger_entry INSERT 의 FK 검사가 account 행에
+         FOR KEY SHARE 를 건다. FOR UPDATE 는 이것과 충돌해서, ID 순으로 잠가도 "서로의 FK 잠금"을 기다리는
+         데드락이 난다(측정: 50건 중 39건). 잔액만 바꾸고 키는 안 바꾸므로 UPDATE 와 같은 NO KEY UPDATE 면 충분하다. -->
+    <select id="findCustomerAccountByIdForUpdate" resultMap="accountMap">
+        SELECT id, customer_id, account_no, is_system, balance, version, status, created_at
+        FROM account
+        WHERE id = #{id}
+          AND NOT is_system
+        FOR NO KEY UPDATE
+    </select>
+
+    <!-- 락 없음·비관적 락용. version 도 올려 두어야 낙관적 락 경로와 섞여도 변경을 감지할 수 있다. -->
     <update id="updateBalance">
         UPDATE account
-        SET balance = #{balance}
+        SET balance = #{balance},
+            version = version + 1
         WHERE id = #{id}
+    </update>
+
+    <!-- 실험 ① 낙관적 락: 읽은 뒤 누가 바꿨으면(version 불일치) 0건 갱신 -->
+    <update id="updateBalanceIfVersion">
+        UPDATE account
+        SET balance = #{balance},
+            version = version + 1
+        WHERE id = #{id}
+          AND version = #{version}
     </update>
 
 </mapper>

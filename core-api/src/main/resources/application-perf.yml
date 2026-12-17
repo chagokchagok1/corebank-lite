@@ -1,0 +1,5 @@
+# 부하 실험용 프로필: SQL 디버그 로그를 끈다(로그 I/O 가 측정값을 왜곡하지 않게).
+# 실행 예: java -jar core-api.jar --spring.profiles.active=perf --corebank.transfer.lock-mode=PESSIMISTIC
+logging:
+  level:
+    com.corebank.core: info

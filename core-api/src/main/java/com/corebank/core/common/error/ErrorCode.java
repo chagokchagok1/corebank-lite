@@ -23,6 +23,7 @@ public enum ErrorCode {
     // 409
     IDEMPOTENCY_KEY_CONFLICT(HttpStatus.CONFLICT, "같은 멱등키로 다른 요청이 이미 처리되었습니다."),
     OPTIMISTIC_LOCK_FAILED(HttpStatus.CONFLICT, "동시 요청이 많아 처리하지 못했습니다. 다시 시도해 주세요."),
+    LOCK_CONFLICT(HttpStatus.CONFLICT, "잠금 충돌(데드락 등)로 처리하지 못했습니다. 다시 시도해 주세요."),
 
     // 422
     INSUFFICIENT_BALANCE(HttpStatus.UNPROCESSABLE_CONTENT, "잔액이 부족합니다."),

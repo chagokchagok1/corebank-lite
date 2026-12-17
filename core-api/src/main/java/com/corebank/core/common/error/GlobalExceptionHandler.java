@@ -4,6 +4,7 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -25,6 +26,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
         return toResponse(e.getErrorCode(), e.getMessage());
+    }
+
+    /**
+     * DB 가 잠금 충돌로 트랜잭션을 끊은 경우(데드락 40P01 등). 트랜잭션은 이미 롤백됐으므로
+     * 같은 멱등키로 다시 보내면 처음부터 처리된다(실험 ①).
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Void>> handleLockConflict(PessimisticLockingFailureException e) {
+        log.warn("lock conflict: {}", e.getMostSpecificCause().getMessage());
+        return toResponse(ErrorCode.LOCK_CONFLICT, ErrorCode.LOCK_CONFLICT.defaultMessage());
     }
 
     /** @Valid 요청 본문 검증 실패 */

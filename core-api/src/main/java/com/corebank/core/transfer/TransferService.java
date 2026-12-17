@@ -6,8 +6,13 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.corebank.core.account.Account;
 import com.corebank.core.account.AccountMapper;
@@ -21,23 +26,47 @@ import com.corebank.core.transfer.dto.TransferResponse;
 @Service
 public class TransferService {
 
+    private static final Logger log = LoggerFactory.getLogger(TransferService.class);
+
     private final TransferMapper transferMapper;
     private final AccountMapper accountMapper;
     private final LedgerMapper ledgerMapper;
+    private final TransactionTemplate tx;
+    private final LockMode lockMode;
+    private final int optimisticMaxRetries;
 
-    public TransferService(TransferMapper transferMapper, AccountMapper accountMapper, LedgerMapper ledgerMapper) {
+    public TransferService(TransferMapper transferMapper, AccountMapper accountMapper, LedgerMapper ledgerMapper,
+                           PlatformTransactionManager transactionManager, TransferProperties properties) {
         this.transferMapper = transferMapper;
         this.accountMapper = accountMapper;
         this.ledgerMapper = ledgerMapper;
+        this.tx = new TransactionTemplate(transactionManager);
+        this.lockMode = properties.lockMode();
+        this.optimisticMaxRetries = properties.optimisticMaxRetries();
+        log.info("transfer lock-mode={}, optimistic-max-retries={}", lockMode, optimisticMaxRetries);
     }
 
     /**
      * F-05 이체. 키 선점 → 검증 → 잔액 변경 → 원장 2건 → COMPLETED 를 한 트랜잭션에서 한다(설계 D3).
      * 업무 실패(잔액 부족·해지)는 예외로 롤백하지 않고 FAILED 로 커밋한다. 같은 키 재전송에 같은 실패를 돌려주기 위해서다.
-     * 주의: 출금과 마찬가지로 락 없이 "조회 → 확인 → 덮어쓰기"를 한다(실험 ① 기준 버전).
+     *
+     * 동시성 제어는 lock-mode 로 바꾼다(실험 ①). 낙관적 락 충돌은 트랜잭션 전체를 롤백한 뒤
+     * 새 트랜잭션으로 처음부터 다시 한다. 같은 트랜잭션 안에서 다시 읽으면 스냅샷이 아니라도
+     * 앞서 선점한 멱등키 행이 남아 재시도가 "이미 처리됨"으로 보이기 때문이다.
      */
-    @Transactional
     public TransferResult transfer(String idempotencyKey, long fromAccountId, long toAccountId, long amount) {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return tx.execute(status -> doTransfer(idempotencyKey, fromAccountId, toAccountId, amount));
+            } catch (OptimisticLockingFailureException e) {
+                if (attempt >= optimisticMaxRetries) {
+                    throw new BusinessException(ErrorCode.OPTIMISTIC_LOCK_FAILED);
+                }
+            }
+        }
+    }
+
+    private TransferResult doTransfer(String idempotencyKey, long fromAccountId, long toAccountId, long amount) {
         // 1. 기록을 남길 수 없는 요청은 키 선점 전에 거절한다(CHECK·FK 위반으로 500 이 나지 않게).
         if (fromAccountId == toAccountId) {
             throw new BusinessException(ErrorCode.SAME_ACCOUNT);
@@ -52,7 +81,19 @@ public class TransferService {
             return replay(idempotencyKey, requestHash);
         }
 
-        // 3. 업무 검증. 실패는 FAILED 로 기록하고 정상 반환(커밋)한다.
+        // 3. 비관적 락: 잠금을 잡고 최신 잔액을 다시 읽는다. 1의 조회값은 이미 낡았을 수 있다.
+        //    재전송(2에서 반환)은 락을 잡지 않도록 키 선점 뒤에 잠근다.
+        if (lockMode.isPessimistic()) {
+            boolean ordered = lockMode == LockMode.PESSIMISTIC;
+            long first = ordered ? Math.min(fromAccountId, toAccountId) : fromAccountId;
+            long second = ordered ? Math.max(fromAccountId, toAccountId) : toAccountId;
+            Account a = lockAccount(first);
+            Account b = lockAccount(second);
+            from = a.getId() == fromAccountId ? a : b;
+            to = a.getId() == fromAccountId ? b : a;
+        }
+
+        // 4. 업무 검증. 실패는 FAILED 로 기록하고 정상 반환(커밋)한다.
         ErrorCode failure = validate(from, to, amount);
         if (failure != null) {
             transfer.fail(failure.name());
@@ -60,12 +101,12 @@ public class TransferService {
             return new TransferResult(TransferResponse.from(transfer), false);
         }
 
-        // 4. 잔액 변경(계좌 ID 순) → 원장 2건 → COMPLETED
+        // 5. 잔액 변경(계좌 ID 순) → 원장 2건 → COMPLETED
         from.debit(amount);
         to.credit(amount);
         boolean fromFirst = from.getId() < to.getId();
-        accountMapper.updateBalance(fromFirst ? from : to);
-        accountMapper.updateBalance(fromFirst ? to : from);
+        updateBalance(fromFirst ? from : to);
+        updateBalance(fromFirst ? to : from);
 
         String txId = UUID.randomUUID().toString();
         ledgerMapper.insert(LedgerEntry.ofTransfer(txId, from.getId(), EntryType.DEBIT,
@@ -94,6 +135,25 @@ public class TransferService {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT);
         }
         return new TransferResult(TransferResponse.from(existing), true);
+    }
+
+    private void updateBalance(Account account) {
+        if (lockMode == LockMode.OPTIMISTIC) {
+            if (accountMapper.updateBalanceIfVersion(account) == 0) {
+                // 트랜잭션 롤백 → transfer() 에서 재시도 또는 409
+                throw new OptimisticLockingFailureException("account " + account.getId() + " version changed");
+            }
+            return;
+        }
+        accountMapper.updateBalance(account);
+    }
+
+    private Account lockAccount(long accountId) {
+        Account account = accountMapper.findCustomerAccountByIdForUpdate(accountId);
+        if (account == null) {
+            throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
+        }
+        return account;
     }
 
     private ErrorCode validate(Account from, Account to, long amount) {

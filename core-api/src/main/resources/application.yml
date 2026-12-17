@@ -21,6 +21,11 @@ mybatis:
     # DB 대신 캐시된 "같은 객체"를 돌려줘서, 다른 경로의 변경이나 동시 갱신을 못 보게 된다(실험 ① 왜곡).
     local-cache-scope: statement
 
+corebank:
+  transfer:
+    lock-mode: NONE              # 실험 ① NONE | OPTIMISTIC | PESSIMISTIC | PESSIMISTIC_UNORDERED
+    optimistic-max-retries: 0    # 낙관적 락 충돌 시 재시도 횟수
+
 logging:
   level:
     # Mapper 인터페이스 패키지 DEBUG → 실행 SQL·파라미터·결과 건수 출력(학습·디버깅용, 부하 실험 때는 끈다)

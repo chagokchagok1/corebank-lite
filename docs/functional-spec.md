@@ -37,6 +37,7 @@
 | 404 | CUSTOMER_NOT_FOUND / ACCOUNT_NOT_FOUND / TRANSFER_NOT_FOUND | 대상 없음 |
 | 409 | IDEMPOTENCY_KEY_CONFLICT | 같은 멱등키 + 다른 요청 본문 |
 | 409 | OPTIMISTIC_LOCK_FAILED | 낙관적 락 재시도 초과(실험 ①) |
+| 409 | LOCK_CONFLICT | 데드락 등 DB 잠금 충돌로 롤백됨, 같은 키로 재시도 가능(실험 ①) |
 | 422 | INSUFFICIENT_BALANCE | 잔액 부족 |
 | 422 | SAME_ACCOUNT | 출금 계좌 = 입금 계좌 |
 | 422 | ACCOUNT_CLOSED | 해지 계좌 |
