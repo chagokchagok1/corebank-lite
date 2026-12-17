@@ -34,6 +34,7 @@ public class TransferService {
     private final TransactionTemplate tx;
     private final LockMode lockMode;
     private final int optimisticMaxRetries;
+    private final IdempotencyMode idempotencyMode;
 
     public TransferService(TransferMapper transferMapper, AccountMapper accountMapper, LedgerMapper ledgerMapper,
                            PlatformTransactionManager transactionManager, TransferProperties properties) {
@@ -43,7 +44,9 @@ public class TransferService {
         this.tx = new TransactionTemplate(transactionManager);
         this.lockMode = properties.lockMode();
         this.optimisticMaxRetries = properties.optimisticMaxRetries();
-        log.info("transfer lock-mode={}, optimistic-max-retries={}", lockMode, optimisticMaxRetries);
+        this.idempotencyMode = properties.idempotencyMode();
+        log.info("transfer lock-mode={}, optimistic-max-retries={}, idempotency-mode={}",
+                lockMode, optimisticMaxRetries, idempotencyMode);
     }
 
     /**
@@ -74,10 +77,11 @@ public class TransferService {
         Account from = getAccount(fromAccountId);
         Account to = getAccount(toAccountId);
 
-        // 2. 멱등키 선점. 0이면 이미 있는 키 → 기존 결과 반환 또는 409.
+        // 2. 멱등키 선점. 이미 있는 키면 기존 결과 반환 또는 409.
         String requestHash = hash(fromAccountId, toAccountId, amount);
-        Transfer transfer = Transfer.start(idempotencyKey, requestHash, fromAccountId, toAccountId, amount);
-        if (transferMapper.insertIfAbsent(transfer) == 0) {
+        String storedKey = idempotencyMode == IdempotencyMode.NONE ? UUID.randomUUID().toString() : idempotencyKey;
+        Transfer transfer = Transfer.start(storedKey, requestHash, fromAccountId, toAccountId, amount);
+        if (!claimKey(transfer)) {
             return replay(idempotencyKey, requestHash);
         }
 
@@ -135,6 +139,25 @@ public class TransferService {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT);
         }
         return new TransferResult(TransferResponse.from(existing), true);
+    }
+
+    /** 멱등키 선점(실험 ②). true = 새 요청이라 처리를 계속한다, false = 이미 있는 키. */
+    private boolean claimKey(Transfer transfer) {
+        return switch (idempotencyMode) {
+            case DB_UNIQUE -> transferMapper.insertIfAbsent(transfer) == 1;
+            case CHECK_THEN_INSERT -> {
+                // 조회와 INSERT 사이에 같은 키가 끼어들 수 있다(동시 재전송). 그때는 UNIQUE 위반 → 500.
+                if (transferMapper.findByIdempotencyKey(transfer.getIdempotencyKey()) != null) {
+                    yield false;
+                }
+                transferMapper.insert(transfer);
+                yield true;
+            }
+            case NONE -> {
+                transferMapper.insert(transfer);
+                yield true;
+            }
+        };
     }
 
     private void updateBalance(Account account) {

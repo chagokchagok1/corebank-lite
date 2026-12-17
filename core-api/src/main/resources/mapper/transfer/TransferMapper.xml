@@ -8,6 +8,11 @@
         ON CONFLICT (idempotency_key) DO NOTHING
     </insert>
 
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO transfer (idempotency_key, request_hash, from_account_id, to_account_id, amount, status)
+        VALUES (#{idempotencyKey}, #{requestHash}, #{fromAccountId}, #{toAccountId}, #{amount}, #{status})
+    </insert>
+
     <select id="findByIdempotencyKey" resultType="com.corebank.core.transfer.Transfer">
         SELECT id, idempotency_key, request_hash, from_account_id, to_account_id, amount,
                status, fail_reason, created_at, completed_at

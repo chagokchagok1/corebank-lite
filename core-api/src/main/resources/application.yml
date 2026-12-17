@@ -25,6 +25,7 @@ corebank:
   transfer:
     lock-mode: NONE              # 실험 ① NONE | OPTIMISTIC | PESSIMISTIC | PESSIMISTIC_UNORDERED
     optimistic-max-retries: 0    # 낙관적 락 충돌 시 재시도 횟수
+    idempotency-mode: DB_UNIQUE  # 실험 ② NONE | CHECK_THEN_INSERT | DB_UNIQUE
 
 logging:
   level:

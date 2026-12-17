@@ -12,6 +12,9 @@ public interface TransferMapper {
      */
     int insertIfAbsent(Transfer transfer);
 
+    /** 실험 ② 비교용 일반 INSERT. 키가 이미 있으면 UNIQUE 위반(DuplicateKeyException)이 난다. */
+    int insert(Transfer transfer);
+
     Transfer findByIdempotencyKey(String idempotencyKey);
 
     /** status, fail_reason 반영. COMPLETED 면 completed_at 도 기록한다. */
