@@ -8,3 +8,9 @@ out/
 
 # Claude Code 작업 규칙(로컬 전용)
 CLAUDE.md
+
+# 개인 이력서 초안
+docs/resume-draft.md
+
+# 실험 결과 원본(로컬 보관, 요약은 README)
+experiments/*/results/
