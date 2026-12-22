@@ -112,7 +112,6 @@
   - 구현 참고: `erd.md` 5절 "D3 구현 시 참고"
 - **응답:** `201`(첫 처리) / `200`(재전송) `{ "transferId": 1, "idempotencyKey": "...", "status": "COMPLETED" }`
 - **예외:** 400(키 누락 등), 404, 409, 422 INSUFFICIENT_BALANCE / SAME_ACCOUNT / ACCOUNT_CLOSED
-- **금융 SI 대응:** 멱등키 = 거래고유번호
 
 ### F-06 거래내역 조회
 - **요청:** `GET /accounts/{accountId}/transactions?from=2026-11-01&to=2026-11-30&size=20&cursor=...`
@@ -144,13 +143,11 @@
   4. 타임아웃·연결 오류 시 F-09로 결과 확인 → 없으면 같은 멱등키로 재시도(최대 횟수 TBD)
 - **응답:** core-api 결과를 전달. 결과를 끝내 모르면 `202` + 상태 확인 안내(TBD)
 - **실험 ⑥:** 타임아웃 없음 / 타임아웃만 / 타임아웃 + 서킷브레이커
-- **금융 SI 대응:** 원거래 조회, 망취소, MCI 경유 거래
 
 ### F-09 이체 상태 조회
 - **요청:** `GET /transfers/{idempotencyKey}`
 - **응답:** `200` `{ "transferId": 1, "status": "COMPLETED", "amount": 50000, "failReason": null }`
 - **예외:** 404 TRANSFER_NOT_FOUND(요청이 도달하지 않았음 → 재시도 가능)
-- **금융 SI 대응:** 원거래 조회
 
 ## 3. TBD 목록
 

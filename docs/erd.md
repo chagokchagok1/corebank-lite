@@ -107,7 +107,7 @@ DB 타임존은 `Asia/Seoul`입니다(`ALTER DATABASE ... SET timezone`).
 | 컬럼 | 타입 | 제약 | 설명 |
 |---|---|---|---|
 | id | BIGSERIAL | PK | 이체 ID |
-| idempotency_key | VARCHAR(64) | NOT NULL, UNIQUE | 멱등키(헤더 `Idempotency-Key`). 금융 SI의 거래고유번호 |
+| idempotency_key | VARCHAR(64) | NOT NULL, UNIQUE | 멱등키(헤더 `Idempotency-Key`). 거래마다 하나씩 부여하는 고유번호 역할 |
 | request_hash | VARCHAR(64) | NOT NULL | 요청 본문 해시. 같은 키 + 다른 본문 감지 |
 | from_account_id | BIGINT | NOT NULL, FK → account.id | 출금 계좌 |
 | to_account_id | BIGINT | NOT NULL, FK → account.id | 입금 계좌 |
@@ -198,7 +198,7 @@ Spring Batch 메타 테이블(`BATCH_*`)은 실험 ③에서 추가합니다.
 | D2 | 거래 헤더 테이블 | **두지 않음.** 이체만 `transfer`, 원장은 `tx_id`로 묶음 | MVP 일정. 멱등성이 필요한 건 이체(채널이 재시도하는 대상) | 입출금은 멱등성 없음(한계로 기록). 입출금도 채널 재시도 대상이 되면 헤더 테이블 도입 |
 | D3 | 이체 상태 커밋 시점 | **한 트랜잭션.** 커밋된 상태는 COMPLETED / FAILED만 | 가장 단순하고 정합성 판단이 명확. PG는 같은 키 동시 INSERT를 UNIQUE 인덱스에서 대기시키므로 "처리 중" 응답이 필요 없음 | IN_PROGRESS는 "선기록 후 처리" 비교용 예약값. 커밋되면 I6 위반 |
 | D4 | 거래 후 잔액 | **`balance_after` 저장** | 금융 거래내역의 기본 항목. 조회 시 재계산 불필요. 동시성 오류를 I7로 한 번 더 검출 | 쓰기 시 갱신된 잔액을 받아야 함(`UPDATE ... RETURNING balance`) |
-| D5 | 시각·거래일자 | **TIMESTAMPTZ + `tx_date DATE`(KST)**, DB 타임존 Asia/Seoul | 정산은 거래일자 단위. 타임존 없는 TIMESTAMP는 경계가 모호. 금융 SI의 거래일자 컬럼과 같은 개념 | 실험 ③ 데이터 생성 시 tx_date를 직접 지정할 수 있음 |
+| D5 | 시각·거래일자 | **TIMESTAMPTZ + `tx_date DATE`(KST)**, DB 타임존 Asia/Seoul | 정산은 거래일자 단위. 타임존 없는 TIMESTAMP는 경계가 모호. | 실험 ③ 데이터 생성 시 tx_date를 직접 지정할 수 있음 |
 | D6 | `account_initial` 위치 | **`schema.sql`에 정의**, seed가 채움 | reset 시 TRUNCATE만으로 초기화 가능. FK로 잘못된 계좌 ID 방지 | – |
 | D7 | 번호 형식 | **계좌번호 `110-NNN-NNNNNN`(시퀀스), 시스템 `999-000-000001`. 고객번호는 도입 안 함** | 은행 계좌번호처럼 보이되 생성 규칙이 단순. 형식은 CHECK로 강제 | 고객번호가 필요해지면 컬럼 추가 |
 
